@@ -30,7 +30,13 @@ jobs:
               sudo apt-get install -y -qq --no-install-recommends postgresql-client
             fi
             echo "Running lightweight SELECT 1 against Supabase..."
-            psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT 1;" > /dev/null
+            CLEAN_DB_URL="$(node -e '
+              const u = new URL(process.env.DATABASE_URL);
+              u.searchParams.delete("pgbouncer");
+              u.searchParams.delete("connection_limit");
+              process.stdout.write(u.toString());
+            ')"
+            psql "$CLEAN_DB_URL" -v ON_ERROR_STOP=1 -c "SELECT 1;" > /dev/null
             echo "Database keep-alive query succeeded."
           else
             echo "::error::Set either the KEEPALIVE_URL repository variable (e.g. https://<your-app>/api/v1/health/db) or the DATABASE_URL repository secret."
