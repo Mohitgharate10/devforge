@@ -1,0 +1,38 @@
+name: Supabase Keep-Alive
+
+on:
+  schedule:
+    # Run every 3 days at 09:00 UTC to keep the free-tier Supabase database active
+    - cron: '0 9 */3 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  keepalive:
+    name: Ping Supabase database
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ping via KEEPALIVE_URL or DATABASE_URL
+        env:
+          KEEPALIVE_URL: ${{ vars.KEEPALIVE_URL }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          if [ -n "$KEEPALIVE_URL" ]; then
+            echo "Pinging deployed health endpoint..."
+            curl --fail --silent --show-error --max-time 30 "$KEEPALIVE_URL" > /dev/null
+            echo "Keep-alive request succeeded."
+          elif [ -n "$DATABASE_URL" ]; then
+            if ! command -v psql >/dev/null 2>&1; then
+              sudo apt-get update -qq
+              sudo apt-get install -y -qq --no-install-recommends postgresql-client
+            fi
+            echo "Running lightweight SELECT 1 against Supabase..."
+            psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT 1;" > /dev/null
+            echo "Database keep-alive query succeeded."
+          else
+            echo "::error::Set either the KEEPALIVE_URL repository variable (e.g. https://<your-app>/api/v1/health/db) or the DATABASE_URL repository secret."
+            exit 1
+          fi
